@@ -10,8 +10,23 @@ cloudflare/
 ├── wrangler.toml
 ├── README.md
 └── pages/
-    └── index.html
+    ├── index.html
+    └── assets/
+        ├── app.js
+        ├── app.css
+        ├── admin.css
+        ├── qr.css
+        ├── scene.js
+        └── slider.css
 ```
+
+Pages 页面复用了仓库 `public/` 中的完整 EEEE 前端，包括 Vue 3、Three.js 背景动画、中英文切换、粘贴清洗、长度滑块、二维码、复制和打开链接等交互。Cloudflare 版本的 `pages/assets/app.js` 将原来的 `FormData` 提交改为 JSON：
+
+```json
+{"target":"https://example.com","length":20}
+```
+
+请求发送到同源的 `/api/create`，因此 Pages 与 Worker 应按同一域名的路由方式部署。
 
 ## 部署 Worker
 

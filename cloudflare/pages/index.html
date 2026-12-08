@@ -1,37 +1,63 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>EEEE 长链接生成器</title>
-  <meta name="description" content="生成只包含字母 e 的长链接。">
-  <style>
-    :root{--bg:#f6f8fc;--card:#fff;--ink:#172033;--muted:#6b7280;--line:#e5e7eb;--brand:#2563eb;--danger:#b91c1c;--ok:#047857;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 85% 0,#dbeafe,transparent 35%),var(--bg);color:var(--ink)}main{width:min(680px,calc(100% - 28px));margin:auto;padding:10vh 0 48px}.brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}.mark{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:linear-gradient(135deg,#2563eb,#06b6d4);color:#fff;font-size:24px;font-weight:800}.eyebrow{margin:0;color:var(--brand);font-size:11px;font-weight:800;letter-spacing:.16em}.brand h1{font-size:18px;margin:4px 0 0}.card{background:#fffffff2;border:1px solid #fff;border-radius:22px;padding:26px;box-shadow:0 18px 60px #1e3a8a12}.hero h2{font-size:clamp(32px,8vw,52px);letter-spacing:-.07em;line-height:1.04;margin:0}.hero p{color:var(--muted);line-height:1.7;margin:14px 0 24px}.field{display:block;margin-top:17px}.field-title{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:8px}.hint{color:var(--muted);font-size:12px;font-weight:400}.input{width:100%;height:48px;border:1px solid var(--line);border-radius:11px;padding:0 13px;background:#fff;font-size:16px;outline:0}.input:focus{border-color:var(--brand);box-shadow:0 0 0 4px #dbeafe}.length-row{display:grid;grid-template-columns:1fr 84px;gap:12px;align-items:center}.length-row input[type=range]{width:100%;accent-color:var(--brand)}.primary{width:100%;height:50px;border:0;border-radius:12px;margin-top:22px;background:var(--brand);color:#fff;font-weight:800;cursor:pointer}.primary:disabled{opacity:.6;cursor:wait}.error{color:var(--danger);font-size:13px;line-height:1.5}.result{margin-top:22px;padding:15px;border:1px solid #a7f3d0;background:#ecfdf5;border-radius:13px}.result-label{color:var(--ok);font-size:12px;font-weight:800}.result-link{display:block;color:var(--ink);font-weight:700;line-height:1.5;word-break:break-all;margin:7px 0 13px}.actions{display:flex;gap:8px}.actions>*{flex:1;min-height:40px;border:0;border-radius:9px;display:grid;place-items:center;text-decoration:none;font-size:13px;font-weight:700;cursor:pointer}.open{background:var(--brand);color:#fff}.copy{background:#d1fae5;color:var(--ok)}footer{text-align:center;color:var(--muted);font-size:12px;margin-top:18px}@media(max-width:520px){main{padding-top:6vh}.card{padding:21px}.actions{flex-direction:column}}
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>EEEE — Long URL Generator</title>
+  <meta name="description" content="Generate absurdly long links made only from the letter e.">
+  <meta property="og:title" content="EEEE — Long URL Generator">
+  <meta property="og:type" content="website">
+  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/slider.css">
+  <link rel="stylesheet" href="/assets/qr.css">
 </head>
-<body>
-  <main>
-    <div class="brand"><div class="mark">e</div><div><p class="eyebrow">EEEE LONG URL</p><h1>只用字母 e 的长链接生成器</h1></div></div>
-    <section class="card">
-      <div class="hero"><h2>让链接<br>更长一点。</h2><p>输入目标地址，生成只包含字母 e 的长路径。访问生成的链接时，会快速跳转到目标页面。</p></div>
-      <form id="form">
-        <label class="field"><span class="field-title">目标地址 <small class="hint">支持 HTTP / HTTPS</small></span><input class="input" id="target" type="url" placeholder="https://example.com/article" required></label>
-        <label class="field"><span class="field-title">e 的数量 <output id="output">20</output></span><div class="length-row"><input id="range" type="range" min="10" max="200" value="20"><input class="input" id="number" type="number" min="10" max="200" value="20" aria-label="e 的数量"></div></label>
-        <button class="primary" id="submit" type="submit">生成长链接</button>
-      </form>
-      <p class="error" id="error" hidden></p>
-      <div class="result" id="result" hidden><div class="result-label">生成成功</div><a class="result-link" id="result-link" target="_blank" rel="noopener noreferrer"></a><div class="actions"><a class="open" id="open" target="_blank" rel="noopener noreferrer">打开链接</a><button class="copy" id="copy" type="button">复制链接</button></div></div>
-    </section>
-    <footer>Cloudflare Workers + KV + Pages</footer>
-  </main>
+<body class="eeee-app" data-base="" data-page="home" data-min-length="10" data-max-length="200">
+  <canvas id="eeee-scene" aria-hidden="true"></canvas>
+  <div id="app"></div>
   <script>
-    window.EEEE_CONFIG = window.EEEE_CONFIG || {apiBase:""};
-    const $ = s => document.querySelector(s), api = String(window.EEEE_CONFIG.apiBase || "").replace(/\/$/, "");
-    const range = $("#range"), number = $("#number"), output = $("#output"), form = $("#form"), submit = $("#submit"), error = $("#error"), result = $("#result"), resultLink = $("#result-link"), open = $("#open"), copy = $("#copy");
-    function setLength(value){const n=Math.max(10,Math.min(200,Number(value)||20));range.value=n;number.value=n;output.value=n}
-    range.oninput=()=>setLength(range.value); number.oninput=()=>setLength(number.value);
-    copy.onclick=async()=>{try{await navigator.clipboard.writeText(resultLink.href);copy.textContent="已复制";setTimeout(()=>copy.textContent="复制链接",1600)}catch{prompt("复制链接：",resultLink.href)}};
-    form.onsubmit=async event=>{event.preventDefault();error.hidden=true;result.hidden=true;submit.disabled=true;submit.textContent="生成中…";try{const response=await fetch(`${api}/api/create`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({target:$("#target").value.trim(),length:Number(number.value)})});let data={};try{data=await response.json()}catch{}if(!response.ok)throw Error(data.error||`请求失败（HTTP ${response.status}）`);resultLink.href=data.url;resultLink.textContent=data.url;open.href=data.url;result.hidden=false}catch(e){error.textContent=e.message||"网络异常，请稍后重试。";error.hidden=false}finally{submit.disabled=false;submit.textContent="生成长链接"}};
+  (() => {
+    const q = new URLSearchParams(location.search);
+    const saved = localStorage.getItem('eeee_lang');
+    const lang = q.get('lang') === 'en' || q.get('lang') === 'zh'
+      ? q.get('lang')
+      : (saved || (navigator.language.startsWith('zh') ? 'zh' : 'en'));
+    localStorage.setItem('eeee_lang', lang);
+    document.documentElement.lang = lang;
+    const copy = {
+      en: {
+        language:'Language', online:'online', eyebrow:'LONG URL GENERATOR',
+        tagline:'Your link is not long enough.', heroTitle:'Make it', heroAccent:'longer.',
+        inputTitle:'Paste your destination', originalUrl:'Original URL', paste:'Paste',
+        validUrl:'Valid URL', lengthTitle:'Choose the e count', length:'Length',
+        generate:'Generate long URL', generating:'Generating…', longUrl:'Long URL',
+        copy:'Copy', copied:'Copied', open:'Open', lostTitle:'Signal lost',
+        lostText:'This e-path does not exist.', lostSignal:'Nothing here',
+        lostHint:'The requested run of e characters is missing, disabled or expired.',
+        backHome:'Back home', description:'A long-URL generator made of e.',
+        qrTitle:'Scannable e QR', qrHint:'Standard black QR modules with tiny e details. It encodes the full https link.',
+        qrTooLong:'This e-path is too long for a scannable QR code.'
+      },
+      zh: {
+        language:'语言', online:'在线', eyebrow:'超长链接生成器',
+        tagline:'你的链接还不够长。', heroTitle:'让链接', heroAccent:'更长。',
+        inputTitle:'输入目标地址', originalUrl:'原始链接', paste:'粘贴',
+        validUrl:'链接格式有效', lengthTitle:'选择 e 的数量', length:'长度',
+        generate:'生成长链接', generating:'生成中…', longUrl:'长链接',
+        copy:'复制', copied:'已复制', open:'打开', lostTitle:'信号丢失',
+        lostText:'这条 e 链接不存在。', lostSignal:'这里没有内容',
+        lostHint:'请求的 e 长度不存在、已停用或已过期。',
+        backHome:'返回首页', description:'一款只用 e 组成路径的超长链接生成器。',
+        qrTitle:'可扫描 e 字二维码', qrHint:'使用标准黑白二维码结构，并在黑色模块中保留微型 e；扫码内容仍是完整 https 链接。',
+        qrTooLong:'这条 e 太长，无法放进可扫描的二维码。'
+      }
+    };
+    window.EEEE_COPY = copy[lang];
+  })();
   </script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script src="/assets/scene.js"></script>
+  <script src="/assets/app.js"></script>
 </body>
 </html>
