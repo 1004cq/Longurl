@@ -1,7 +1,8 @@
 const MIN_LENGTH = 10;
 const MAX_LENGTH = 200;
 const MAX_KEY_LENGTH = 512;
-const REDIRECT_CACHE_TTL = 60;
+const REDIRECT_CACHE_TTL = 300;
+const MAX_CREATE_ATTEMPTS = 4;
 const MAX_BODY_BYTES = 16 * 1024;
 
 export default {
@@ -9,7 +10,7 @@ export default {
     const path = new URL(request.url).pathname;
 
     if (path === "/api/create") return create(request, env);
-    if (/^\/e+$/.test(path)) return redirect(request, env, path.slice(1));
+    if (/^\/e{1,512}$/.test(path)) return redirect(request, env, path.slice(1));
 
     return new Response("Not found", { status: 404 });
   },
@@ -24,8 +25,6 @@ async function redirect(request, env, ePath) {
       headers: { Allow: "GET, HEAD" },
     });
   }
-  if (ePath.length > MAX_KEY_LENGTH) return new Response("Not found", { status: 404 });
-
   const target = await env.LINKS.get(ePath, { cacheTtl: REDIRECT_CACHE_TTL });
   if (target === null) {
     return new Response("Not found", {
@@ -39,6 +38,7 @@ async function redirect(request, env, ePath) {
     headers: {
       Location: target,
       "Cache-Control": `public, max-age=${REDIRECT_CACHE_TTL}`,
+      "CDN-Cache-Control": `public, max-age=${REDIRECT_CACHE_TTL}`,
     },
   });
 }
@@ -68,9 +68,13 @@ async function create(request, env) {
     return json({ error: `length must be an integer from ${MIN_LENGTH} to ${MAX_LENGTH}` }, 400, cors);
   }
 
-  // A normal create uses one KV read and one write. The loop handles the
-  // expected low-contention case without scanning or listing the namespace.
-  for (let n = length; n <= MAX_KEY_LENGTH; n += 1) {
+  // Probe the requested length first, then use a few random longer lengths.
+  // This avoids a slow serial scan when popular lengths are already occupied.
+  const attempted = new Set();
+  for (let attempt = 0; attempt < MAX_CREATE_ATTEMPTS; attempt += 1) {
+    const n = attempt === 0 ? length : randomLongerLength(length + 1, MAX_KEY_LENGTH, attempted);
+    if (n === null) break;
+    attempted.add(n);
     const ePath = "e".repeat(n);
     const existing = await env.LINKS.get(ePath);
     if (existing !== null) continue;
@@ -81,6 +85,17 @@ async function create(request, env) {
   }
 
   return json({ error: "No free e-path is available" }, 409, cors);
+}
+
+function randomLongerLength(min, max, attempted) {
+  if (min > max) return null;
+  for (let i = 0; i < 8; i += 1) {
+    const bytes = new Uint32Array(1);
+    crypto.getRandomValues(bytes);
+    const candidate = min + (bytes[0] % (max - min + 1));
+    if (!attempted.has(candidate)) return candidate;
+  }
+  return null;
 }
 
 function validTarget(input) {

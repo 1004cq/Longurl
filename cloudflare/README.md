@@ -126,15 +126,15 @@ curl -I https://yourdomain.com/eeeeeeeeeeeeeeeeeeee
 
 ## 性能设计
 
-跳转热路径只做 `/e+` 匹配、一次：
+跳转热路径只做 `/e{1,512}` 匹配、一次：
 
 ```js
-env.LINKS.get(ePath, { cacheTtl: 60 })
+env.LINKS.get(ePath, { cacheTtl: 300 })
 ```
 
-然后直接返回 302。跳转路径不解析 JSON、不记录日志、不访问 Durable Object、不校验目标 URL，也不执行额外 KV 查询。KV key 直接使用 URL 中的全 e 路径，避免长度转换和二次 key 拼接。
+然后直接返回 302，并设置 `Cache-Control` 与 `CDN-Cache-Control` 为 300 秒。跳转路径不解析 JSON、不记录日志、不访问 Durable Object、不校验目标 URL，也不执行额外 KV 查询。KV key 直接使用 URL 中的全 e 路径，避免长度转换和二次 key 拼接。
 
-创建接口只在创建阶段校验目标地址。正常情况下先读取一个候选 key，再写入一次 KV；发生长度冲突时从下一个长度继续尝试，不使用 `list()` 扫描整个 Namespace。长度输入限制为 10–200，冲突时最多扩展到 512 个 e，以符合 KV key 长度限制。
+创建接口只在创建阶段校验目标地址。正常情况下先读取用户指定长度的候选 key，再写入一次 KV；发生冲突时不从下一个长度逐个扫描，而是在更长范围内随机选择候选长度，最多尝试 4 个候选，减少冲突时的串行 KV 读取。长度输入限制为 10–200，候选最多扩展到 512 个 e，以符合 KV key 长度限制。
 
 `cacheTtl` 只用于跳转读取，不用于创建冲突检查。这样不会因为缓存的空值让新写入在短时间内看起来不存在。
 
