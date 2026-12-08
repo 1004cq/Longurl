@@ -1,0 +1,22 @@
+name = "eeee-longurl-worker"
+main = "worker.js"
+compatibility_date = "2026-12-08"
+workers_dev = true
+
+# Replace with the ID returned by: wrangler kv namespace create LINKS
+[[kv_namespaces]]
+binding = "LINKS"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[vars]
+BASE_URL = "https://yourdomain.com"
+# Use the exact Pages origin when Pages and Worker are on different domains.
+CORS_ORIGIN = "*"
+
+# Optional route configuration for a zone you control:
+# [[routes]]
+# pattern = "yourdomain.com/api/*"
+# zone_name = "yourdomain.com"
+# [[routes]]
+# pattern = "yourdomain.com/e*"
+# zone_name = "yourdomain.com"

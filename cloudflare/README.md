@@ -1,0 +1,152 @@
+# EEEE：Cloudflare Workers + KV + Pages
+
+本目录是一个独立的无服务器版本。它不会修改仓库原有的 Go、MySQL 或前端项目。Worker 负责创建链接和 302 跳转，Workers KV 保存 `eeee...` 到目标 URL 的映射，Pages 提供静态生成页面。
+
+## 文件
+
+```text
+cloudflare/
+├── worker.js
+├── wrangler.toml
+├── README.md
+└── pages/
+    └── index.html
+```
+
+## 部署 Worker
+
+先安装 Wrangler 并登录：
+
+```bash
+npm install -g wrangler
+wrangler login
+```
+
+创建 KV Namespace：
+
+```bash
+cd cloudflare
+wrangler kv namespace create LINKS
+```
+
+把输出的 namespace ID 填入 `wrangler.toml`：
+
+```toml
+[[kv_namespaces]]
+binding = "LINKS"
+id = "你的 KV_NAMESPACE_ID"
+```
+
+同时修改：
+
+```toml
+BASE_URL = "https://yourdomain.com"
+```
+
+部署 Worker：
+
+```bash
+cd cloudflare
+wrangler deploy
+```
+
+## Worker 路由
+
+推荐让 Pages 处理根路径，让 Worker 只接管 API 和 e 路径。在 Cloudflare Dashboard 的 Worker 路由中添加：
+
+```text
+yourdomain.com/api/*
+yourdomain.com/e*
+```
+
+两条路由都指向 `eeee-longurl-worker`。这样：
+
+- `https://yourdomain.com/` 由 Pages 提供；
+- `https://yourdomain.com/api/create` 由 Worker 处理；
+- `https://yourdomain.com/eeeeeeeeeeee` 由 Worker 处理。
+
+如果 Worker 使用独立域名，请把 `pages/index.html` 里的配置改成：
+
+```js
+window.EEEE_CONFIG = {
+  apiBase: "https://eeee-longurl-worker.<account>.workers.dev"
+};
+```
+
+并将 `CORS_ORIGIN` 设置为 Pages 的实际来源，例如：
+
+```toml
+CORS_ORIGIN = "https://eeee.pages.dev"
+```
+
+## 部署 Pages
+
+Pages 是纯静态文件，无需构建：
+
+```bash
+cd cloudflare/pages
+wrangler pages project create eeee-pages
+wrangler pages deploy . --project-name eeee-pages
+```
+
+或者在 Cloudflare Pages 控制台连接本仓库：
+
+```text
+Root directory: cloudflare/pages
+Build command: 留空
+Build output directory: .
+```
+
+## API
+
+创建链接：
+
+```bash
+curl -X POST https://yourdomain.com/api/create \
+  -H 'content-type: application/json' \
+  -d '{"target":"https://example.com","length":20}'
+```
+
+响应示例：
+
+```json
+{
+  "success": true,
+  "target": "https://example.com",
+  "length": 20,
+  "url": "https://yourdomain.com/eeeeeeeeeeeeeeeeeeee"
+}
+```
+
+检查跳转：
+
+```bash
+curl -I https://yourdomain.com/eeeeeeeeeeeeeeeeeeee
+```
+
+## 性能设计
+
+跳转热路径只做 `/e+` 匹配、一次：
+
+```js
+env.LINKS.get(ePath, { cacheTtl: 60 })
+```
+
+然后直接返回 302。跳转路径不解析 JSON、不记录日志、不访问 Durable Object、不校验目标 URL，也不执行额外 KV 查询。KV key 直接使用 URL 中的全 e 路径，避免长度转换和二次 key 拼接。
+
+创建接口只在创建阶段校验目标地址。正常情况下先读取一个候选 key，再写入一次 KV；发生长度冲突时从下一个长度继续尝试，不使用 `list()` 扫描整个 Namespace。长度输入限制为 10–200，冲突时最多扩展到 512 个 e，以符合 KV key 长度限制。
+
+`cacheTtl` 只用于跳转读取，不用于创建冲突检查。这样不会因为缓存的空值让新写入在短时间内看起来不存在。
+
+## 本地开发
+
+```bash
+cd cloudflare
+wrangler dev
+```
+
+Wrangler 会创建本地 KV 开发资源。生产 KV 和本地 KV 默认隔离，避免本地测试污染线上数据。
+
+## 注意事项
+
+Workers KV 没有原子性的 `put-if-absent`。本版本按照“Workers + KV”架构实现了低延迟跳转和低交互创建，但在多个创建请求同时竞争同一个空长度时，理论上仍可能发生写入竞态。如果需要在极高并发下保证全局路径分配绝对唯一，应使用 Durable Object 作为分配器；这会增加创建接口的协调层，但不会影响本 Worker 的跳转热路径。
