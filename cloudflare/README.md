@@ -11,6 +11,7 @@ cloudflare/
 ├── README.md
 └── pages/
     ├── index.html
+    ├── admin.html
     └── assets/
         ├── app.js
         ├── app.css
@@ -18,6 +19,10 @@ cloudflare/
         ├── qr.css
         ├── scene.js
         └── slider.css
+        └── vendor/
+            ├── vue.global.prod.js
+            ├── three.min.js
+            └── qrcode.min.js
 ```
 
 Pages 页面复用了仓库 `public/` 中的完整 EEEE 前端，包括 Vue 3、Three.js 背景动画、中英文切换、粘贴清洗、长度滑块、二维码、复制和打开链接等交互。Cloudflare 版本的 `pages/assets/app.js` 将原来的 `FormData` 提交改为 JSON：
@@ -27,6 +32,8 @@ Pages 页面复用了仓库 `public/` 中的完整 EEEE 前端，包括 Vue 3、
 ```
 
 请求发送到同源的 `/api/create`，因此 Pages 与 Worker 应按同一域名的路由方式部署。
+
+首页依赖已固定为 Pages 本地文件，不再依赖第三方 CDN。管理员页面位于 `/admin.html`，需要在 Cloudflare Worker 环境变量中配置 `ADMIN_TOKEN` 后使用。该令牌只通过 `Authorization: Bearer <ADMIN_TOKEN>` 访问管理接口，未配置令牌时接口保持关闭。
 
 ## 部署 Worker
 
@@ -138,6 +145,24 @@ curl -X POST https://yourdomain.com/api/create \
 ```bash
 curl -I https://yourdomain.com/eeeeeeeeeeeeeeeeeeee
 ```
+
+## 限流和管理
+
+创建接口按调用方 IP 做滚动窗口限流：每个 IP 每小时最多 10 次创建尝试，超出后返回 429 和 `Retry-After`。限流计数使用 KV 中的 `rl:<ip>` 键，带有一小时自动过期时间，不会占用 e 路径。
+
+管理接口默认关闭。需要管理功能时，在 Worker 的 Variables 中设置 `ADMIN_TOKEN`，不要把令牌写入 `wrangler.toml` 或提交到 Git。设置后可以使用：
+
+```bash
+curl https://e.eeeeeeeeeeeeee.ee/api/list \
+  -H "Authorization: Bearer <ADMIN_TOKEN>"
+
+curl -X POST https://e.eeeeeeeeeeeeee.ee/api/delete \
+  -H "Authorization: Bearer <ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"length":100}'
+```
+
+也可以打开 `https://e.eeeeeeeeeeeeee.ee/admin.html`，输入管理令牌后查看或删除链接。令牌只保存在当前浏览器会话中。
 
 ## 性能设计
 

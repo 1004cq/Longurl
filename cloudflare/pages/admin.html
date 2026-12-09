@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>EEEE — 管理</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #0b0e0a; color: #e8f0df; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    p { color: #9aa78c; margin: 0 0 20px; }
+    a { color: #b8f53d; }
+    .row { display: flex; gap: 8px; margin-bottom: 16px; }
+    input[type="password"] { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #3a4433; border-radius: 8px; background: #141a10; color: #e8f0df; font-size: 15px; }
+    button { padding: 10px 16px; border: 0; border-radius: 8px; background: #b8f53d; color: #101503; font-size: 15px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    button:disabled { opacity: .5; cursor: default; }
+    button.danger { background: transparent; color: #ff7a7a; border: 1px solid #5a2b2b; padding: 6px 12px; font-size: 14px; }
+    #status { min-height: 20px; margin-bottom: 12px; color: #ff9d9d; font-size: 14px; }
+    #status.ok { color: #b8f53d; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #232b1e; vertical-align: top; }
+    th { color: #9aa78c; font-weight: 600; }
+    td.url { word-break: break-all; }
+    td.num { white-space: nowrap; }
+    .empty { color: #9aa78c; padding: 24px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>EEEE 管理</h1>
+  <p>查看和删除已创建的超长链接。令牌只保存在当前浏览器会话里，不会写入页面或发送给第三方。<a href="/">返回首页</a></p>
+  <div class="row">
+    <input id="token" type="password" placeholder="输入 ADMIN_TOKEN" autocomplete="off" spellcheck="false">
+    <button id="loadBtn" type="button">加载列表</button>
+  </div>
+  <div id="status" role="alert"></div>
+  <table id="table" hidden>
+    <thead><tr><th>长度 (e)</th><th>目标链接</th><th></th></tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div id="empty" class="empty" hidden>还没有任何链接。</div>
+<script>
+(() => {
+  const tokenInput = document.getElementById('token');
+  const loadBtn = document.getElementById('loadBtn');
+  const statusEl = document.getElementById('status');
+  const tableEl = document.getElementById('table');
+  const tbodyEl = document.getElementById('tbody');
+  const emptyEl = document.getElementById('empty');
+
+  const saved = sessionStorage.getItem('eeee_admin_token');
+  if (saved) tokenInput.value = saved;
+
+  function setStatus(msg, ok) {
+    statusEl.textContent = msg || '';
+    statusEl.className = ok ? 'ok' : '';
+  }
+
+  function authHeaders() {
+    return { 'Authorization': 'Bearer ' + tokenInput.value.trim() };
+  }
+
+  async function loadList() {
+    const token = tokenInput.value.trim();
+    if (!token) { setStatus('请先输入 ADMIN_TOKEN。'); return; }
+    sessionStorage.setItem('eeee_admin_token', token);
+    setStatus('');
+    loadBtn.disabled = true;
+    try {
+      const res = await fetch('/api/list', { headers: authHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ('请求失败 (HTTP ' + res.status + ')'));
+      tbodyEl.innerHTML = '';
+      (data.items || []).forEach((item) => {
+        const tr = document.createElement('tr');
+        const lenTd = document.createElement('td');
+        lenTd.className = 'num';
+        lenTd.textContent = item.length + ' e';
+        const urlTd = document.createElement('td');
+        urlTd.className = 'url';
+        const a = document.createElement('a');
+        a.href = item.url;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = item.url;
+        urlTd.appendChild(a);
+        const actTd = document.createElement('td');
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'danger';
+        delBtn.textContent = '删除';
+        delBtn.addEventListener('click', () => removeLink(item.length, delBtn));
+        actTd.appendChild(delBtn);
+        tr.append(lenTd, urlTd, actTd);
+        tbodyEl.appendChild(tr);
+      });
+      tableEl.hidden = (data.items || []).length === 0;
+      emptyEl.hidden = (data.items || []).length !== 0;
+      setStatus('共 ' + (data.items || []).length + ' 条链接。', true);
+    } catch (e) {
+      tableEl.hidden = true;
+      emptyEl.hidden = true;
+      setStatus(e instanceof Error ? e.message : '加载失败。');
+    } finally {
+      loadBtn.disabled = false;
+    }
+  }
+
+  async function removeLink(length, btn) {
+    if (!window.confirm('确定删除 ' + length + ' 个 e 的链接吗？')) return;
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ length }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ('请求失败 (HTTP ' + res.status + ')'));
+      setStatus('已删除 ' + length + ' e 的链接。', true);
+      loadList();
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : '删除失败。');
+      btn.disabled = false;
+    }
+  }
+
+  loadBtn.addEventListener('click', loadList);
+  tokenInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadList(); });
+  if (saved) loadList();
+})();
+</script>
+</main>
+</body>
+</html>
